@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
-import { type ReactNode } from "react"
+import { createRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createRowStore } from "@/registry/tradecn/lib/row-store"
@@ -383,6 +383,23 @@ describe("DataGrid pointer ownership", () => {
       portal.remove()
       vi.useRealTimers()
     }
+  })
+
+  // A browser has React dispatch a touch inside a shadow portal twice, from the shadow root and then from its host.
+  // Radix clears a long press on every pass but arms one native event only once, so only the host's pass may reach
+  // the menu trigger. happy-dom delivers the shadow root's pass alone, which is the one the grid has to hold back.
+  it.each(["open", "closed"] as const)("holds a touch's shadow-root pass in a %s shadow portal back from the row menu", mode => {
+    const props = setup(["a"])
+    const host = document.createElement("div")
+    const shadow = host.attachShadow({ mode })
+    const plain = createRef<HTMLSpanElement>()
+    const reactBubble = vi.fn()
+    const content = <div ref={node => { node?.append(host) }}>{createPortal(<span ref={plain}>Plain shadow quote</span>, shadow)}</div>
+    render(<div onPointerDown={event => reactBubble(event.target)}><DataGrid {...props} columns={[{ ...columns[0]!, cell: () => content }]} renderContextMenu={() => <span>Row action</span>} /></div>)
+    fireEvent.pointerDown(plain.current!, { ...pointer, pointerType: "touch" })
+    expect(reactBubble).not.toHaveBeenCalled()
+    fireEvent.pointerDown(plain.current!, pointer)
+    expect(reactBubble).toHaveBeenCalledExactlyOnceWith(plain.current)
   })
 
   it.each(["nested", "portaled"])("isolates a %s grid's reorder hold and tail pause", placement => {

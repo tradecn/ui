@@ -2137,8 +2137,10 @@ export function DataGrid<T>(props: DataGridProps<T>) {
   const onRowPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     const target = rowTarget(e)
     if (e.defaultPrevented || !target) {
-      // Radix starts long-press menus from pointerdown; Base UI uses touchstart below.
-      if (renderContextMenu && e.pointerType !== "mouse" && (e.defaultPrevented || !rowTarget(e, true))) rejectMenuStart(rootRef.current, e)
+      // Radix starts long-press menus from pointerdown; Base UI uses touchstart below. A shadow portal's inner pass
+      // stays out as well: its host-targeted pass follows, and Radix clears a long press on every pass but arms one
+      // native event only once, so the inner pass's timer would be cleared and no menu would open.
+      if (renderContextMenu && e.pointerType !== "mouse") rejectMenuStart(rootRef.current, e)
       return
     }
     const { id } = target
