@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/tradecn/ui/compare/v2.0.0...v2.0.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **data-grid:** open the row menu on a long press inside a shadow portal with radix-ui 1.8.2 ([#323](https://github.com/tradecn/ui/issues/323)) ([557d812](https://github.com/tradecn/ui/commit/557d812f1233855ed6b79ecccdcbaa00b7209d47))
+
 ## [2.0.0](https://github.com/tradecn/ui/compare/v1.4.13...v2.0.0) (2026-10-09)
 
 
