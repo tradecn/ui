@@ -51,7 +51,8 @@ export function withSign(value: number, text: string): string {
   return value > 0 && !/^[+\u2212-]/.test(text) ? `+${text}` : text
 }
 
-const unsigned = (text: string) => text.replace(/[+\u2212-]/g, "")
+// A text without its signs and the invisible direction marks a right-to-left locale prints beside them (ar-EG's U+061C).
+const unsigned = (text: string) => text.replace(/[+\u2212\-\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "")
 
 /**
  * A figure's text with its sign through `withSign`, unless, sign aside, it prints the way its formatter prints zero:

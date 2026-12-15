@@ -219,6 +219,15 @@ describe("signed cells paint the sign their text prints", () => {
     expect(shown("risk", { ...base, risk: -0.4 }, options)).toEqual({ text: dutch(0), up: false, down: false })
   })
 
+  it("shows a right-to-left locale's rounded zero as its zero, in the cell and the footer", () => {
+    // ar-EG prints U+061C ahead of a negative's minus and nothing ahead of zero.
+    const arabic = (value: number) => formatDv01(value, { locale: "ar-EG" })
+    const options = { risk: arabic }
+    expect(shown("risk", { ...base, risk: -0.4 }, options)).toEqual({ text: arabic(0), up: false, down: false })
+    expect(shown("risk", { ...base, risk: -1234 }, options)).toMatchObject({ up: false, down: true })
+    expect(positionsTotals(options).risk?.([{ ...base, risk: -0.3 }, { ...base, risk: -0.1 }])).toBe(arabic(0))
+  })
+
   it("paints a right-to-left locale's figures by the sign they print", () => {
     const options = { pnl: (value: number) => formatSigned(value, { locale: "ar-EG" }) }
     expect(shown("dayPnl", { ...base, dayPnl: -1.5 }, options)).toMatchObject({ up: false, down: true })
