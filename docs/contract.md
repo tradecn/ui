@@ -78,7 +78,7 @@ A bare `--diff` lists file changes but omits CSS changes, so a theme with no fil
 
 9. **Require `title`, `description`, and `categories`.** Also require `docs` when an item has `css`, `cssVars`, or a dependency beyond `cn`. `meta.components` must name exports from the primary file.
 10. **Name the item after its primary file's basename.** A `registry:ui` or `registry:block` root carries `data-slot="tradecn-<name>"`.
-11. **Supply any provider a built-in needs in either base.** An item using tooltips wraps itself in `<TooltipProvider>` without configuration props, because the prop names differ by base. Radix requires the provider; Base UI does not. Export checks cannot catch this runtime difference, so components have smoke scenes in all three consumers.
+11. **Supply any provider a built-in needs in either base.** An item using tooltips wraps itself in `<TooltipProvider>` without configuration props, because the prop names differ by base. Radix requires the provider; Base UI does not. The validator rejects an item that uses tooltip parts without rendering the provider, and components have smoke scenes in all three consumers for the runtime differences a source check can't see.
 12. **Keep file basenames unique within an item, regardless of directory or extension.** CLI 4.21.0 resolves own-file imports by basename, preferring `.tsx` over `.ts` before matching the requested path. Pairing `lib/sparkline.ts` with `ui/sparkline.tsx` can make the installed component import itself, even though source and built JSON resolve correctly. The validator rejects this; the library is named `sparkline-geometry.ts`.
 
 ## Themes

@@ -17,6 +17,8 @@ export default defineConfig({
     environment: "happy-dom",
     include: ["registry/**/*.test.{ts,tsx}", "playground/src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
     setupFiles: ["./vitest.setup.ts"],
+    // A spy a test forgets to restore (offsetWidth for the virtualizer, a clock) would leak into the next test.
+    restoreMocks: true,
     passWithNoTests: true,
   },
 })

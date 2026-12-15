@@ -1,5 +1,6 @@
 // Shared readers for the registry scripts. Bun runtime, no dependencies.
 import { readFileSync, existsSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 
 // `dirname`, not Bun's `dir`: the tests import this under Node, and Bun has both.
@@ -240,4 +241,17 @@ export function readItemSources(item: RegistryItem): { file: RegistryFile; abs: 
     const abs = path.join(ROOT, file.path)
     return { file, abs, source: existsSync(abs) ? readFileSync(abs, "utf8") : "" }
   })
+}
+
+/**
+ * The results folder a recorded run names its machine by: "Apple M2 Max" is `m2-max`. A name given with `--machine`
+ * must start with this one on Apple silicon, so a run can't be filed under another machine's numbers; elsewhere
+ * (CI, other CPUs) any name stands.
+ */
+export function checkMachine(name: string): string | null {
+  const model = os.cpus()[0]?.model ?? ""
+  const match = /^Apple (M\d+(?: (?:Pro|Max|Ultra))?)$/.exec(model.trim())
+  if (!match) return null
+  const slug = match[1]!.toLowerCase().replace(/ /g, "-")
+  return name === slug || name.startsWith(`${slug}-`) ? null : `--machine ${name} names another machine: this is an ${model}, so its results go under ${slug} (or ${slug}-<detail>)`
 }

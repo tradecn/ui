@@ -11,7 +11,7 @@ import os from "node:os"
 import path from "node:path"
 import { chromium, type Browser } from "@playwright/test"
 import { CONTRACT_RULES, type ContractRule } from "../../registry/tradecn/lib/agent-kit"
-import { ROOT, readJson } from "../lib/registry"
+import { ROOT, checkMachine, readJson } from "../lib/registry"
 import { gradePage, itemsImported, sourceFindings, typeErrorsOf, type PageGrade } from "./grade"
 import { FRAME, promptFor, readTasks, type Task } from "./tasks"
 
@@ -46,6 +46,11 @@ const style = option("style") ?? "base-mira"
 const timeoutMin = Number(option("timeout-min") ?? 20)
 const timeoutMs = timeoutMin * 60_000
 const machine = option("machine")
+const wrongMachine = machine ? checkMachine(machine) : null
+if (wrongMachine) {
+  console.error(wrongMachine)
+  process.exit(1)
+}
 const allTasks = readTasks()
 const wanted = option("tasks")?.split(",").map((value) => value.trim()).filter(Boolean)
 const tasks = wanted ? allTasks.filter((task) => wanted.includes(task.name)) : allTasks

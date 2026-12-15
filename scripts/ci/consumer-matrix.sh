@@ -10,6 +10,13 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 shadcn="shadcn@$(bun -e 'console.log(require("'"$root"'/package.json").devDependencies.shadcn)')"
 [ "$latest" = "--latest" ] && shadcn="shadcn@latest"
 
+# The smoke run previews the consumer on a fixed port, so two runs at once, or a preview a killed run left
+# behind, would collide there an install and a build later. Say so before any of that.
+if (exec 3<>/dev/tcp/127.0.0.1/4173) 2>/dev/null; then
+  echo "port 4173 is in use: another matrix run, or a vite preview one left behind. Run one style at a time." >&2
+  exit 1
+fi
+
 # The CLI fetches from ui.shadcn.com; one timeout should not fail a run.
 retry() {
   local n
@@ -35,6 +42,16 @@ if [ "$latest" = "--latest" ]; then
   bun add --cwd "$fixture" lucide-react
 else
   fixture="$root/fixtures/consumers/$style"
+  # The run rewrites the committed fixture (package.json, the stylesheet, main.tsx), and puts it back on exit,
+  # so it starts only from a fixture with nothing uncommitted for that to lose.
+  if [ -n "$(git -C "$root" status --porcelain --untracked-files=no -- "fixtures/consumers/$style")" ]; then
+    echo "fixtures/consumers/$style has uncommitted changes. Commit them first, or, if a killed run left them, git checkout -- fixtures/consumers/$style" >&2
+    exit 1
+  fi
+  trap 'git -C "$root" checkout -- "fixtures/consumers/$style"' EXIT
+  # Start where CI's fresh checkout starts: what an earlier run installed would otherwise be typechecked and built
+  # again, an item this branch dropped included.
+  rm -rf "$fixture/src/components" "$fixture/src/lib" "$fixture/src/hooks" "$fixture/src/smoke" "$fixture/public" "$fixture/playwright.config.ts" "$fixture/smoke.spec.ts" "$fixture/.github"
   bun install --frozen-lockfile --cwd "$fixture"
 fi
 
@@ -44,6 +61,7 @@ fi
 items=()
 themes=()
 for f in "$root"/public/r/*.json; do
+  [ -e "$f" ] || continue # bash keeps a glob that matches nothing as the pattern itself
   case "$(basename "$f")" in
     registry.json) ;;
     *)
@@ -51,7 +69,7 @@ for f in "$root"/public/r/*.json; do
       ;;
   esac
 done
-if [ "${#items[@]}" -eq 0 ]; then echo "no built items in public/r; nothing to install"; exit 0; fi
+if [ "${#items[@]}" -eq 0 ]; then echo "no built items in public/r: run just build-registry first" >&2; exit 1; fi
 
 retry bunx "$shadcn" add -y -o -c "$fixture" "${items[@]}"
 

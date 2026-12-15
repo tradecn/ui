@@ -15,7 +15,7 @@
 // the phone: the header folds into a Menu button, and the sidebar is the panel it opens over the page. Then the
 // crawlers' files: robots.txt names the sitemap, every page the sitemap lists answers at its own canonical with
 // no robots meta, and a preview and a missing page carry noindex and are not listed.
-//   bun scripts/site/smoke.ts [--dist site/dist] [--base https://tradecn.dev] [--port 4174] [--headers site/headers.json]
+//   bun scripts/site/smoke.ts [--dist site/dist] [--base https://tradecn.dev] [--port N] [--headers site/headers.json]
 // Without --base it serves --dist itself, with the index.html rewrite the CloudFront function does and
 // the security headers the edge sends (--headers names another file, to prove a policy breaks the pages).
 import { existsSync, readdirSync, readFileSync } from "node:fs"
@@ -29,12 +29,13 @@ const { values: args } = parseArgs({
   options: {
     dist: { type: "string", default: "site/dist" },
     base: { type: "string" },
-    port: { type: "string", default: "4174" },
+    port: { type: "string" },
     headers: { type: "string", default: path.resolve(import.meta.dirname, "../../site", HEADERS_FILE) },
   },
 })
 const dist = path.resolve(args.dist)
-const port = Number(args.port)
+// Any free port unless one is named, so smoke runs in two worktrees at once don't collide.
+const port = args.port ? Number(args.port) : 0
 
 // The same rewrite the edge does, a route without an extension is its index.html, and the same
 // security headers on every response, so a Content-Security-Policy that would block a page blocks it here first.
@@ -60,7 +61,7 @@ function serve() {
 }
 
 const server = args.base ? null : serve()
-const base = args.base ?? `http://127.0.0.1:${port}`
+const base = args.base ?? `http://127.0.0.1:${server!.port}`
 const previewDir = path.join(dist, PREVIEW_PATH)
 const previews = args.base
   ? (process.env.SMOKE_ITEMS ?? "").split(",").filter(Boolean)

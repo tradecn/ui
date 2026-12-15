@@ -39,6 +39,7 @@ lock-builtins-check:
 registry-validate:
     bun run registry:validate
 
+# From empty, so an item a branch dropped never lingers there for the consumer matrix to install.
 # Flatten registry.json to public/r for the hosted path.
 build-registry:
     bun run registry:build
@@ -63,6 +64,7 @@ eval-agent-kit *args:
 # embedded previews from playground/src/demos through a Vite build of the playground. Twice, as the
 # release job publishes it: the root, and this release's own tree under site/dist/vX.Y.Z/.
 site:
+    rm -rf site/dist
     cd playground && bun run build:embed
     bun scripts/site/build.ts
     bun scripts/site/build.ts --base "/v$(cat version.txt)" --out "site/dist/v$(cat version.txt)"
@@ -70,6 +72,20 @@ site:
 # Open the built site in a browser: every preview mounts, sizes itself, and shows its code.
 site-smoke:
     bun scripts/site/smoke.ts
+
+# Installs public/r into the committed consumer, typechecks, builds and runs the smoke scenes, then puts the
+# fixture back. `--latest` uses shadcn@latest instead of the committed consumer.
+# The real-CLI install proof for one style: radix-nova, base-mira or base-vega.
+matrix style *args:
+    bash scripts/ci/consumer-matrix.sh {{style}} {{args}}
+
+# Install by an exact commit or tag through the GitHub form, the path a #ref pin takes.
+github-form ref:
+    bash scripts/ci/github-form.sh {{ref}}
+
+# The pull-request title and body check, as CI runs it; prints the release the squash would cut.
+pr-check title body="":
+    PR_TITLE={{quote(title)}} PR_BODY={{quote(body)}} bun scripts/ci/pull-request.ts
 
 # The tradecn.dev stack (infra/). Synth needs no credentials; diff and deploy need the account's.
 infra-synth:
