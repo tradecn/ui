@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
+import { Node, Project, type SourceFile } from "ts-morph"
 import { describe, expect, it } from "vitest"
 import { ROOT, readRegistry } from "./lib/registry"
 
@@ -10,9 +11,36 @@ import { ROOT, readRegistry } from "./lib/registry"
 
 const registry = readRegistry()
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8")
-const playgroundIndex = read("playground/src/items/index.tsx")
 const smokeIndex = read("fixtures/smoke/scenes/index.tsx")
-const imports = (index: string, name: string) => index.includes(`from "./${name}"`)
+const project = new Project({ useInMemoryFileSystem: true })
+
+/**
+ * The names an index registers, each with the component its entry renders, kept only when that component is
+ * imported from the item's own scene file: `"data-grid": { Scene: DataGridScene }` in the playground's `items` map,
+ * `{ name: "data-grid", Scene: DataGridScene }` in the smoke `scenes` array. An import with no entry registers nothing.
+ */
+function registered(file: string, variable: string): Set<string> {
+  const sf: SourceFile = project.createSourceFile(file, read(file), { overwrite: true })
+  const source = new Map(sf.getImportDeclarations().flatMap((d) => d.getNamedImports().map((n) => [n.getAliasNode()?.getText() ?? n.getName(), d.getModuleSpecifierValue()] as const)))
+  const initializer = sf.getVariableDeclarationOrThrow(variable).getInitializerOrThrow()
+  const entries = Node.isObjectLiteralExpression(initializer)
+    ? initializer.getProperties().flatMap((p) => (Node.isPropertyAssignment(p) ? [{ name: p.getNameNode().getText().replace(/^["']|["']$/g, ""), value: p.getInitializer() }] : []))
+    : Node.isArrayLiteralExpression(initializer)
+      ? initializer.getElements().map((e) => {
+          const name = Node.isObjectLiteralExpression(e) ? e.getProperty("name") : undefined
+          return { name: Node.isPropertyAssignment(name) ? name.getInitializer()?.getText().replace(/^["']|["']$/g, "") : undefined, value: e }
+        })
+      : []
+  const names = new Set<string>()
+  for (const { name, value } of entries) {
+    const scene = Node.isObjectLiteralExpression(value) ? value.getProperty("Scene") : undefined
+    const component = Node.isPropertyAssignment(scene) ? scene.getInitializer()?.getText() : Node.isShorthandPropertyAssignment(scene) ? scene.getName() : undefined
+    if (name && component && source.get(component) === `./${name}`) names.add(name)
+  }
+  return names
+}
+const playgroundScenes = registered("playground/src/items/index.tsx", "items")
+const smokeScenes = registered("fixtures/smoke/scenes/index.tsx", "scenes")
 
 function missingFor(item: (typeof registry.items)[number]): string[] {
   const missing: string[] = []
@@ -22,10 +50,10 @@ function missingFor(item: (typeof registry.items)[number]): string[] {
     if (!existsSync(path.join(ROOT, `${base}.test.tsx`)) && !existsSync(path.join(ROOT, `${base}.test.ts`))) missing.push(`a test beside its primary file: ${base}.test.ts or .test.tsx`)
   }
   if (!existsSync(path.join(ROOT, `playground/src/items/${item.name}.tsx`))) missing.push(`a playground scene: playground/src/items/${item.name}.tsx`)
-  else if (!imports(playgroundIndex, item.name)) missing.push(`its playground scene in playground/src/items/index.tsx`)
+  else if (!playgroundScenes.has(item.name)) missing.push(`an entry for its scene in the \`items\` map of playground/src/items/index.tsx`)
   if (item.type !== "registry:theme") {
     if (!existsSync(path.join(ROOT, `fixtures/smoke/scenes/${item.name}.tsx`))) missing.push(`a smoke scene: fixtures/smoke/scenes/${item.name}.tsx`)
-    else if (!imports(smokeIndex, item.name)) missing.push(`its smoke scene in fixtures/smoke/scenes/index.tsx`)
+    else if (!smokeScenes.has(item.name)) missing.push(`an entry for its smoke scene in the \`scenes\` array of fixtures/smoke/scenes/index.tsx`)
   }
   return missing
 }
