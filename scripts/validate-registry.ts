@@ -165,11 +165,16 @@ for (const item of registry.items) {
   let usesCn = false
   const importedPackages = new Set<string>()
   const builtinParts = new Map<string, Set<string>>()
-  let itemSource = ""
+  const renderedProviders = new Set<string>()
   for (const { file, abs, source } of readItemSources(item)) {
     if (!source) continue
-    itemSource += source
     const sf = project.addSourceFileAtPath(abs)
+    // A provider counts where the file renders it as JSX under the name it imported it by, an alias included.
+    const tags = new Set([...sf.getDescendantsOfKind(SyntaxKind.JsxOpeningElement), ...sf.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement)].map((el) => el.getTagNameNode().getText()))
+    for (const [builtin, { provider }] of Object.entries(PROVIDERS)) {
+      const imports = sf.getImportDeclarations().filter((d) => d.getModuleSpecifierValue() === `@/components/ui/${builtin}`).flatMap((d) => d.getNamedImports())
+      if (imports.some((n) => n.getName() === provider && tags.has(n.getAliasNode()?.getText() ?? provider))) renderedProviders.add(builtin)
+    }
     if (file.path === primary) exportsOfPrimary = new Set(sf.getExportedDeclarations().keys())
     if ((item.type === "registry:ui" || item.type === "registry:block") && file.path === primary && !source.includes(`data-slot="tradecn-${id}"`)) fail(id, `${file.path} must put data-slot="tradecn-${id}" on its root element`)
 
@@ -231,7 +236,7 @@ for (const item of registry.items) {
   }
   for (const [builtin, { parts, provider }] of Object.entries(PROVIDERS)) {
     const used = [...(builtinParts.get(builtin) ?? [])].filter((n) => parts.test(n))
-    if (used.length && !itemSource.includes(`<${provider}`)) fail(id, `uses ${used.join(", ")} from @/components/ui/${builtin} but renders no <${provider}>; Radix throws without one, so wrap the item in it, without configuration props (contract rule 11)`)
+    if (used.length && !renderedProviders.has(builtin)) fail(id, `uses ${used.join(", ")} from @/components/ui/${builtin} but renders no <${provider}>; Radix throws without one, so wrap the item in it, without configuration props (contract rule 11)`)
   }
   for (const [name] of depNames) {
     if (name === "cn" ? !usesCn : !importedPackages.has(name)) fail(id, `dependency "${name}" is declared but never imported`)

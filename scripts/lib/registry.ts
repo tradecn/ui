@@ -244,14 +244,19 @@ export function readItemSources(item: RegistryItem): { file: RegistryFile; abs: 
 }
 
 /**
- * The results folder a recorded run names its machine by: "Apple M2 Max" is `m2-max`. A name given with `--machine`
- * must start with this one on Apple silicon, so a run can't be filed under another machine's numbers; elsewhere
- * (CI, other CPUs) any name stands.
+ * Why a results folder named `name` would misfile a run on a CPU reporting `model`, or null when it fits. On Apple silicon
+ * the folder starts with the chip: "Apple M2 Max" files under `m2-max` or `m2-max-<detail>`, never `m2` or `m2-pro`.
+ * Elsewhere (CI, other CPUs) any name stands.
  */
-export function checkMachine(name: string): string | null {
-  const model = os.cpus()[0]?.model ?? ""
+export function machineMismatch(model: string, name: string): string | null {
   const match = /^Apple (M\d+(?: (?:Pro|Max|Ultra))?)$/.exec(model.trim())
   if (!match) return null
   const slug = match[1]!.toLowerCase().replace(/ /g, "-")
-  return name === slug || name.startsWith(`${slug}-`) ? null : `--machine ${name} names another machine: this is an ${model}, so its results go under ${slug} (or ${slug}-<detail>)`
+  const chip = /^(m\d+(?:-(?:pro|max|ultra))?)(?:-.+)?$/.exec(name)?.[1]
+  return chip === slug ? null : `--machine ${name} names another machine: this is an ${model.trim()}, so its results go under ${slug} (or ${slug}-<detail>)`
+}
+
+/** `machineMismatch` for the CPU this runs on. */
+export function checkMachine(name: string): string | null {
+  return machineMismatch(os.cpus()[0]?.model ?? "", name)
 }

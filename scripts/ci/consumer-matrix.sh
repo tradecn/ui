@@ -44,7 +44,7 @@ else
   fixture="$root/fixtures/consumers/$style"
   # The run rewrites the committed fixture (package.json, the stylesheet, main.tsx), and puts it back on exit,
   # so it starts only from a fixture with nothing uncommitted for that to lose.
-  if [ -n "$(git -C "$root" status --porcelain --untracked-files=no -- "fixtures/consumers/$style")" ]; then
+  if [ -n "$(git -C "$root" status --porcelain -- "fixtures/consumers/$style")" ]; then
     echo "fixtures/consumers/$style has uncommitted changes. Commit them first, or, if a killed run left them, git checkout -- fixtures/consumers/$style" >&2
     exit 1
   fi
