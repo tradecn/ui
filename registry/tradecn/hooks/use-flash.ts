@@ -64,10 +64,10 @@ export function directionOf(prev: unknown, next: unknown, compare: Compare = com
  * flat, where its raw sign would paint it up (contract rule 15).
  */
 export function printedDirection(text: string): Direction {
-  // Past whitespace and the invisible direction marks a right-to-left locale prints ahead of its sign (ar-EG starts
-  // with U+061C, he-IL with U+200E).
-  const sign = text.replace(/^[\s\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]+/, "")[0]
-  return sign === "+" ? "up" : sign === "\u2212" || sign === "-" ? "down" : "flat"
+  // The plus or minus printed before the first digit, past whitespace, a currency symbol ("$ −1.234" in nl-NL), and the
+  // invisible direction marks a right-to-left locale prints ahead of its sign (ar-EG's U+061C, he-IL's U+200E).
+  const lead = /^\P{Nd}*/u.exec(text)?.[0] ?? ""
+  return /[\u2212-]/.test(lead) ? "down" : lead.includes("+") ? "up" : "flat"
 }
 
 export interface FlashOptions {

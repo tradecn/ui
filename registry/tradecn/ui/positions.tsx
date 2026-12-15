@@ -51,13 +51,16 @@ export function withSign(value: number, text: string): string {
   return value > 0 && !/^[+\u2212-]/.test(text) ? `+${text}` : text
 }
 
+const unsigned = (text: string) => text.replace(/[+\u2212-]/g, "")
+
 /**
- * A figure's text with its sign through `withSign`, unless it prints the way its formatter prints zero: a value that
- * rounds to zero carries no sign, so its color says no direction either.
+ * A figure's text with its sign through `withSign`, unless, sign aside, it prints the way its formatter prints zero:
+ * then it is that zero, so a value that rounds to zero carries no sign and its color says no direction either.
  */
 function signedText<T>(format: (value: number, row: T) => string, value: number, row: T): string {
   const text = format(value, row)
-  return text === format(0, row) ? text : withSign(value, text)
+  const zero = format(0, row)
+  return unsigned(text) === unsigned(zero) ? zero : withSign(value, text)
 }
 
 /** The position the way the desk says it, with its sign: `+5mm`, `−2.5mm`, or `+120` contracts. Zero, and a position that prints as zero, carries no sign. */
@@ -66,7 +69,9 @@ export function formatPosition(row: PositionRow): string {
   if (!Number.isFinite(v)) return NULL_TOKEN
   const print = (n: number) => (row.quantityUnit === "contracts" ? formatQuantity(n) : formatNotional(n, { unit: "mm" }))
   const text = print(v)
-  return v > 0 && text !== print(0) ? `+${text}` : text
+  const zero = print(0)
+  if (unsigned(text) === unsigned(zero)) return zero
+  return v > 0 ? `+${text}` : text
 }
 
 /** Long, short, or flat, as a word for the row and the `data-side` a stylesheet reads. */

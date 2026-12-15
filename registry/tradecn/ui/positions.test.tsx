@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ContextMenuItem } from "@/components/ui/context-menu"
 import type { ColumnDef } from "@/registry/tradecn/ui/data-grid"
-import { NULL_TOKEN, formatSigned } from "@/registry/tradecn/lib/format"
+import { NULL_TOKEN, formatDv01, formatSigned } from "@/registry/tradecn/lib/format"
 import { createRowStore } from "@/registry/tradecn/lib/row-store"
 import { Positions, formatPosition, positionSide, positionsColumns, positionsTotals, withSign, type PositionRow } from "@/registry/tradecn/ui/positions"
 
@@ -206,6 +206,17 @@ describe("signed cells paint the sign their text prints", () => {
     expect(shown("position", { ...base, position: 0.4, quantityUnit: "contracts" })).toEqual({ text: "0", up: false, down: false })
     expect(shown("position", { ...base, position: 400 })).toEqual({ text: "0mm", up: false, down: false })
     expect(positionsTotals().dayPnl?.([{ ...base, dayPnl: 0.3 }, { ...base, dayPnl: 0.1 }])).toBe("0")
+    expect(shown("position", { ...base, position: -0.4, quantityUnit: "contracts" })).toEqual({ text: "0", up: false, down: false })
+    expect(shown("position", { ...base, position: -0 })).toEqual({ text: "0mm", up: false, down: false })
+  })
+
+  it("paints a figure whose sign prints after a currency symbol by that sign", () => {
+    // nl-NL prints the minus after the symbol, "$ −1.234", with a no-break space between them.
+    const dutch = (value: number) => formatDv01(value, { locale: "nl-NL" })
+    const options = { risk: dutch }
+    expect(shown("risk", { ...base, risk: -1234 }, options)).toEqual({ text: dutch(-1234), up: false, down: true })
+    expect(shown("risk", { ...base, risk: 1234 }, options)).toEqual({ text: `+${dutch(1234)}`, up: true, down: false })
+    expect(shown("risk", { ...base, risk: -0.4 }, options)).toEqual({ text: dutch(0), up: false, down: false })
   })
 
   it("paints a right-to-left locale's figures by the sign they print", () => {

@@ -182,4 +182,12 @@ describe("printedDirection", () => {
     expect(printedDirection("\u200E\u22121.50")).toBe("down")
     expect(printedDirection("\u200F0.00")).toBe("flat")
   })
+
+  it("reads past a currency symbol printed ahead of the sign", () => {
+    expect(printedDirection("$ \u22121.234")).toBe("down")
+    expect(printedDirection("\u2212$1,234")).toBe("down")
+    expect(printedDirection("+$ 1.234")).toBe("up")
+    expect(printedDirection("$ 1.234")).toBe("flat")
+    expect(printedDirection("$ 0")).toBe("flat")
+  })
 })
