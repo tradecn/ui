@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useId, useInsertionEffect, useM
 import { Button } from "@/components/ui/button"
 import { ContextMenuItem } from "@/components/ui/context-menu"
 import { Input } from "@/components/ui/input"
-import { directionClass, directionOf } from "@/registry/tradecn/hooks/use-flash"
+import { directionClass, printedDirection } from "@/registry/tradecn/hooks/use-flash"
 import { NULL_TOKEN, formatNotional, formatPercent, formatPrice, formatSigned } from "@/registry/tradecn/lib/format"
 import type { RowId, RowStore } from "@/registry/tradecn/lib/row-store"
 import { DataGrid, type ColumnDef, type DataGridProps } from "@/registry/tradecn/ui/data-grid"
@@ -35,15 +35,16 @@ const twoDecimals = (value: number) => formatPrice(value, { kind: "decimal", dec
 export function watchlistColumns<T extends WatchlistRow>(options: WatchlistColumnOptions<T> = {}): ColumnDef<T>[] {
   const price = options.price ?? twoDecimals
   const px = (value: unknown, row: T) => (typeof value === "number" ? price(value, row) : NULL_TOKEN)
-  const signed = (value: unknown, text: string) => <span className={directionClass(typeof value === "number" ? directionOf(0, value) : "flat")}>{text}</span>
+  // The color follows the sign the text prints, so a change that rounds to zero is painted neither way.
+  const signed = (text: string) => <span className={directionClass(printedDirection(text))}>{text}</span>
   return [
     { key: "symbol", header: "Symbol", width: 84, frozen: "left", sortable: true, accessor: (r) => r.symbol, cell: ({ row }) => <span className="font-semibold">{row.symbol}</span> },
     { key: "last", header: "Last", width: 84, numeric: true, sortable: true, accessor: (r) => r.last ?? null, format: px },
     { key: "bid", header: "Bid", width: 84, numeric: true, accessor: (r) => r.bid ?? null, format: px },
     { key: "ask", header: "Ask", width: 84, numeric: true, accessor: (r) => r.ask ?? null, format: px },
     // The sign is printed, so the color is not the only thing saying which way.
-    { key: "change", header: "Chg", width: 76, numeric: true, sortable: true, flash: false, accessor: (r) => r.change ?? null, cell: ({ value }) => signed(value, formatSigned(value as number | null)) },
-    { key: "changePct", header: "Chg %", width: 76, numeric: true, sortable: true, flash: false, accessor: (r) => r.changePct ?? null, cell: ({ value }) => signed(value, formatPercent(value as number | null, { signed: true })) },
+    { key: "change", header: "Chg", width: 76, numeric: true, sortable: true, flash: false, accessor: (r) => r.change ?? null, cell: ({ value }) => signed(formatSigned(value as number | null)) },
+    { key: "changePct", header: "Chg %", width: 76, numeric: true, sortable: true, flash: false, accessor: (r) => r.changePct ?? null, cell: ({ value }) => signed(formatPercent(value as number | null, { signed: true })) },
     { key: "volume", header: "Volume", width: 84, numeric: true, sortable: true, flash: false, accessor: (r) => r.volume ?? null, format: (v) => formatNotional(v as number | null, { compact: true }) },
   ]
 }

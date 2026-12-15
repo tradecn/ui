@@ -276,7 +276,7 @@ Exports: `useNow`.
 
 Installed with `alerts`, `audit-trail`, `blotter`, `column-chooser`, `data-grid`, `depth-ladder`, `flash-cell`, `parameter-grid`, `positions`, `price-chart`, `quote-panel`, `rfq-stack`, `rfq-ticket`, `rules-editor`, `sparkline`, `spread-matrix`, `ticket`, `watchlist`.
 
-Exports: `createFlashMemory`, `compareValues`, `directionOf`, `FILL_COLORS`, `RING_COLORS`, `directionClass`, `resetReducedMotionCache`, `playFlash`, `useFlash`.
+Exports: `createFlashMemory`, `compareValues`, `directionOf`, `printedDirection`, `FILL_COLORS`, `RING_COLORS`, `directionClass`, `resetReducedMotionCache`, `playFlash`, `useFlash`.
 
 ### `@/hooks/use-link-group`
 

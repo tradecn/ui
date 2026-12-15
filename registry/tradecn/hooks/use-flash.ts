@@ -58,6 +58,16 @@ export function directionOf(prev: unknown, next: unknown, compare: Compare = com
   return d > 0 ? "up" : "down"
 }
 
+/**
+ * The direction a printed number shows: up when its text starts with a plus, down when it starts with a minus, and
+ * flat otherwise. A cell that paints this never shows a direction its text doesn't: 0.0011 printed as "0.00%" is
+ * flat, where its raw sign would paint it up (contract rule 15).
+ */
+export function printedDirection(text: string): Direction {
+  const sign = text.trimStart()[0]
+  return sign === "+" ? "up" : sign === "\u2212" || sign === "-" ? "down" : "flat"
+}
+
 export interface FlashOptions {
   /** How long a flash lasts, and how long a scrolled-away cell remembers it. Default 900. */
   windowMs?: number

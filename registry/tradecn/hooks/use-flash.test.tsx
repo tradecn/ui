@@ -9,6 +9,7 @@ import {
   useFlash,
   type FlashMemory,
   type FlashOptions,
+  printedDirection,
 } from "@/registry/tradecn/hooks/use-flash"
 
 interface FakeAnimation {
@@ -161,5 +162,17 @@ describe("useFlash", () => {
     expect(m.size).toBe(2)
     expect(m.get("a")).toBeUndefined()
     expect(m.get("c")).toBeDefined()
+  })
+})
+
+describe("printedDirection", () => {
+  it("reads the direction from the sign the text prints", () => {
+    expect(printedDirection("+1.50")).toBe("up")
+    expect(printedDirection("\u22121.50")).toBe("down")
+    expect(printedDirection("-1.50")).toBe("down")
+    expect(printedDirection("0.00%")).toBe("flat")
+    // The null token is an en dash, not a minus.
+    expect(printedDirection("\u2013")).toBe("flat")
+    expect(printedDirection("")).toBe("flat")
   })
 })

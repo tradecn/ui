@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { useCallback, useMemo } from "react"
-import { directionClass, directionOf } from "@/registry/tradecn/hooks/use-flash"
+import { directionClass, printedDirection } from "@/registry/tradecn/hooks/use-flash"
 import { NULL_TOKEN, formatNotional, formatPrice, formatQuantity, formatSigned } from "@/registry/tradecn/lib/format"
 import type { RowId } from "@/registry/tradecn/lib/row-store"
 import { DataGrid, type ColumnDef, type DataGridProps } from "@/registry/tradecn/ui/data-grid"
@@ -73,7 +73,11 @@ export function positionsColumns<T extends PositionRow>(options: PositionsColumn
   const px = (value: unknown, row: T) => (typeof value === "number" ? price(value, row) : NULL_TOKEN)
   // The sign is printed and the side is named, so the color is not the only thing saying which way.
   const signed = (format: (value: number, row: T) => string) => (value: unknown, row: T) => (typeof value === "number" ? withSign(value, format(value, row)) : NULL_TOKEN)
-  const colored = (format: (value: number, row: T) => string) => ({ value, row }: { value: unknown; row: T }) => <span className={directionClass(typeof value === "number" ? directionOf(0, value) : "flat")}>{signed(format)(value, row)}</span>
+  // The color follows the sign the text prints, so a figure that rounds to zero is painted neither way.
+  const colored = (format: (value: number, row: T) => string) => ({ value, row }: { value: unknown; row: T }) => {
+    const text = signed(format)(value, row)
+    return <span className={directionClass(printedDirection(text))}>{text}</span>
+  }
   return [
     { key: "book", header: "Book", width: 84, sortable: true, flash: false, accessor: (r) => r.book ?? null },
     { key: "instrument", header: "Instrument", width: 140, frozen: "left", sortable: true, flash: false, accessor: (r) => r.instrument, cell: ({ row }) => <span className="font-semibold">{row.instrument}</span> },
@@ -85,11 +89,14 @@ export function positionsColumns<T extends PositionRow>(options: PositionsColumn
       sortable: true,
       accessor: (r) => r.position,
       format: (_, row) => formatPosition(row),
-      cell: ({ row }) => (
-        <span data-side={positionSide(row.position)} className={directionClass(directionOf(0, row.position))}>
-          {formatPosition(row)}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const text = formatPosition(row)
+        return (
+          <span data-side={positionSide(row.position)} className={directionClass(printedDirection(text))}>
+            {text}
+          </span>
+        )
+      },
     },
     { key: "average", header: "Average", width: 96, numeric: true, sortable: true, flash: false, accessor: (r) => r.average ?? null, format: px },
     { key: "mark", header: "Mark", width: 96, numeric: true, sortable: true, accessor: (r) => r.mark ?? null, format: px },

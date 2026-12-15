@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ContextMenuItem } from "@/components/ui/context-menu"
 import type { ColumnDef } from "@/registry/tradecn/ui/data-grid"
+import { formatSigned } from "@/registry/tradecn/lib/format"
 import { createRowStore } from "@/registry/tradecn/lib/row-store"
 import { Positions, formatPosition, positionSide, positionsColumns, positionsTotals, withSign, type PositionRow } from "@/registry/tradecn/ui/positions"
 
@@ -184,5 +185,42 @@ describe("Positions", () => {
     expect(grid.querySelector("[data-grid-footer] [data-col='dayPnl']")).toHaveTextContent("custom")
     rerender(<Positions store={store} initialRect={RECT} totals={false} />)
     expect(grid.querySelector("[data-grid-footer]")).toBeNull()
+  })
+})
+
+describe("signed cells paint the sign their text prints", () => {
+  // A figure that rounds to zero prints no sign, so it is painted neither way: a day P&L of -0.4 is "0", not down.
+  const agrees = (node: ReactNode) => {
+    const { container, unmount } = render(<>{node}</>)
+    const text = container.textContent ?? ""
+    const painted = container.querySelector(".text-up") ? "up" : container.querySelector(".text-down") ? "down" : "neither"
+    unmount()
+    return { text, painted, printed: text.startsWith("+") ? "up" : /^[\u2212-]/.test(text) ? "down" : "neither" }
+  }
+
+  it("P&L and risk, in the default whole numbers and in a caller's two decimals", () => {
+    const twoDecimals = (value: number) => formatSigned(value, { decimals: 2 })
+    for (const columns of [positionsColumns<PositionRow>(), positionsColumns<PositionRow>({ pnl: twoDecimals, risk: twoDecimals })]) {
+      for (const key of ["dayPnl", "totalPnl", "risk"] as const) {
+        const column = columns.find((c) => c.key === key)
+        for (const value of [0.4, -0.4, 0.004, -0.004, 0.49, -0.49, 0.5, -0.5, 0, -0, 12_500, -62_500, null]) {
+          const row: PositionRow = { id: "x", instrument: "X", position: 1 }
+          row[key] = value
+          const { text, painted, printed } = agrees(column?.cell?.({ row, value, rowId: "X" }))
+          expect(painted, `${key} ${value} prints "${text}"`).toBe(printed)
+        }
+      }
+    }
+  })
+
+  it("the position, in contracts and in notional", () => {
+    const column = positionsColumns<PositionRow>().find((c) => c.key === "position")
+    for (const position of [0.4, -0.4, 0, -0, 120, -120, 400, -400, 25_000_000, -25_000_000]) {
+      for (const quantityUnit of ["contracts", "notional"] as const) {
+        const row: PositionRow = { id: "x", instrument: "X", position, quantityUnit }
+        const { text, painted, printed } = agrees(column?.cell?.({ row, value: position, rowId: "X" }))
+        expect(painted, `${position} ${quantityUnit} prints "${text}"`).toBe(printed)
+      }
+    }
   })
 })
