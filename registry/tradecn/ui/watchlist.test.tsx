@@ -747,3 +747,36 @@ it("renders menus with current hook state without repainting rows for an inline 
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove CL" }))
   expect(onRemove).toHaveBeenCalledExactlyOnceWith(["CL"])
 })
+
+describe("the change columns paint the sign their text prints", () => {
+  it("prints a change that rounds to zero without a sign and paints it neither way", () => {
+    const columns = watchlistColumns<WatchlistRow>()
+    const cell = (key: "change" | "changePct", value: number) => {
+      const row: WatchlistRow = { symbol: "X" }
+      row[key] = value
+      const { container, unmount } = render(<>{columns.find((c) => c.key === key)?.cell?.({ row, value, rowId: "X" })}</>)
+      const result = { text: container.textContent, up: container.querySelector(".text-up") !== null, down: container.querySelector(".text-down") !== null }
+      unmount()
+      return result
+    }
+    expect(cell("changePct", 0.0011)).toEqual({ text: "0.00%", up: false, down: false })
+    expect(cell("changePct", -0.004)).toEqual({ text: "0.00%", up: false, down: false })
+    expect(cell("change", 0.004)).toEqual({ text: "0.00", up: false, down: false })
+    expect(cell("change", 0.005)).toEqual({ text: "+0.01", up: true, down: false })
+  })
+
+  // A change that rounds to zero prints no sign, so it is painted neither way: 0.0011 is "0.00%", not up.
+  const VALUES = [0.0011, -0.0004, 0.004, -0.004, 0.00499, -0.00499, 0.005, -0.005, 0, -0, 1.5, -1.5, null]
+  it.each(["change", "changePct"] as const)("%s", (key) => {
+    const column = watchlistColumns<WatchlistRow>().find((c) => c.key === key)
+    for (const value of VALUES) {
+      const row: WatchlistRow = { symbol: "X" }
+      row[key] = value
+      const { container, unmount } = render(<>{column?.cell?.({ row, value, rowId: "X" })}</>)
+      const text = container.textContent ?? ""
+      const painted = container.querySelector(".text-up") ? "up" : container.querySelector(".text-down") ? "down" : "neither"
+      expect(painted, `${key} ${value} prints "${text}"`).toBe(text.startsWith("+") ? "up" : /^[\u2212-]/.test(text) ? "down" : "neither")
+      unmount()
+    }
+  })
+})

@@ -9,6 +9,7 @@ import {
   useFlash,
   type FlashMemory,
   type FlashOptions,
+  printedDirection,
 } from "@/registry/tradecn/hooks/use-flash"
 
 interface FakeAnimation {
@@ -161,5 +162,32 @@ describe("useFlash", () => {
     expect(m.size).toBe(2)
     expect(m.get("a")).toBeUndefined()
     expect(m.get("c")).toBeDefined()
+  })
+})
+
+describe("printedDirection", () => {
+  it("reads the direction from the sign the text prints", () => {
+    expect(printedDirection("+1.50")).toBe("up")
+    expect(printedDirection("\u22121.50")).toBe("down")
+    expect(printedDirection("-1.50")).toBe("down")
+    expect(printedDirection("0.00%")).toBe("flat")
+    // The null token is an en dash, not a minus.
+    expect(printedDirection("\u2013")).toBe("flat")
+    expect(printedDirection("")).toBe("flat")
+  })
+
+  it("reads past the direction marks a right-to-left locale prints ahead of the sign", () => {
+    expect(printedDirection("\u061C\u2212\u0661\u066B\u0665\u0660")).toBe("down")
+    expect(printedDirection("\u061C+\u0661\u066B\u0665\u0660")).toBe("up")
+    expect(printedDirection("\u200E\u22121.50")).toBe("down")
+    expect(printedDirection("\u200F0.00")).toBe("flat")
+  })
+
+  it("reads past a currency symbol printed ahead of the sign", () => {
+    expect(printedDirection("$ \u22121.234")).toBe("down")
+    expect(printedDirection("\u2212$1,234")).toBe("down")
+    expect(printedDirection("+$ 1.234")).toBe("up")
+    expect(printedDirection("$ 1.234")).toBe("flat")
+    expect(printedDirection("$ 0")).toBe("flat")
   })
 })

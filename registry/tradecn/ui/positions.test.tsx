@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ContextMenuItem } from "@/components/ui/context-menu"
 import type { ColumnDef } from "@/registry/tradecn/ui/data-grid"
+import { NULL_TOKEN, formatDv01, formatSigned } from "@/registry/tradecn/lib/format"
 import { createRowStore } from "@/registry/tradecn/lib/row-store"
 import { Positions, formatPosition, positionSide, positionsColumns, positionsTotals, withSign, type PositionRow } from "@/registry/tradecn/ui/positions"
 
@@ -184,5 +185,88 @@ describe("Positions", () => {
     expect(grid.querySelector("[data-grid-footer] [data-col='dayPnl']")).toHaveTextContent("custom")
     rerender(<Positions store={store} initialRect={RECT} totals={false} />)
     expect(grid.querySelector("[data-grid-footer]")).toBeNull()
+  })
+})
+
+describe("signed cells paint the sign their text prints", () => {
+  const shown = (key: "dayPnl" | "totalPnl" | "risk" | "position", row: PositionRow, options = {}) => {
+    const column = positionsColumns<PositionRow>(options).find((c) => c.key === key)
+    const { container, unmount } = render(<>{column?.cell?.({ row, value: column.accessor(row), rowId: "x" })}</>)
+    const result = { text: container.textContent, up: container.querySelector(".text-up") !== null, down: container.querySelector(".text-down") !== null }
+    unmount()
+    return result
+  }
+  const base: PositionRow = { id: "x", instrument: "X", position: 1 }
+
+  it("prints a figure that rounds to zero without a sign, and a non-finite one as the null token, painting neither", () => {
+    expect(shown("dayPnl", { ...base, dayPnl: 0.4 })).toEqual({ text: "0", up: false, down: false })
+    expect(shown("totalPnl", { ...base, totalPnl: -0.4 })).toEqual({ text: "0", up: false, down: false })
+    expect(shown("risk", { ...base, risk: Infinity })).toEqual({ text: NULL_TOKEN, up: false, down: false })
+    expect(shown("dayPnl", { ...base, dayPnl: 0.5 })).toEqual({ text: "+1", up: true, down: false })
+    expect(shown("position", { ...base, position: 0.4, quantityUnit: "contracts" })).toEqual({ text: "0", up: false, down: false })
+    expect(shown("position", { ...base, position: 400 })).toEqual({ text: "0mm", up: false, down: false })
+    expect(positionsTotals().dayPnl?.([{ ...base, dayPnl: 0.3 }, { ...base, dayPnl: 0.1 }])).toBe("0")
+    expect(shown("position", { ...base, position: -0.4, quantityUnit: "contracts" })).toEqual({ text: "0", up: false, down: false })
+    expect(shown("position", { ...base, position: -0 })).toEqual({ text: "0mm", up: false, down: false })
+  })
+
+  it("paints a figure whose sign prints after a currency symbol by that sign", () => {
+    // nl-NL prints the minus after the symbol, "$ −1.234", with a no-break space between them.
+    const dutch = (value: number) => formatDv01(value, { locale: "nl-NL" })
+    const options = { risk: dutch }
+    expect(shown("risk", { ...base, risk: -1234 }, options)).toEqual({ text: dutch(-1234), up: false, down: true })
+    expect(shown("risk", { ...base, risk: 1234 }, options)).toEqual({ text: `+${dutch(1234)}`, up: true, down: false })
+    expect(shown("risk", { ...base, risk: -0.4 }, options)).toEqual({ text: dutch(0), up: false, down: false })
+  })
+
+  it("shows a right-to-left locale's rounded zero as its zero, in the cell and the footer", () => {
+    // ar-EG prints U+061C ahead of a negative's minus and nothing ahead of zero.
+    const arabic = (value: number) => formatDv01(value, { locale: "ar-EG" })
+    const options = { risk: arabic }
+    expect(shown("risk", { ...base, risk: -0.4 }, options)).toEqual({ text: arabic(0), up: false, down: false })
+    expect(shown("risk", { ...base, risk: -1234 }, options)).toMatchObject({ up: false, down: true })
+    expect(positionsTotals(options).risk?.([{ ...base, risk: -0.3 }, { ...base, risk: -0.1 }])).toBe(arabic(0))
+  })
+
+  it("paints a right-to-left locale's figures by the sign they print", () => {
+    const options = { pnl: (value: number) => formatSigned(value, { locale: "ar-EG" }) }
+    expect(shown("dayPnl", { ...base, dayPnl: -1.5 }, options)).toMatchObject({ up: false, down: true })
+    expect(shown("dayPnl", { ...base, dayPnl: 1.5 }, options)).toMatchObject({ up: true, down: false })
+    expect(shown("dayPnl", { ...base, dayPnl: 0.004 }, options)).toMatchObject({ up: false, down: false })
+  })
+
+  // A figure that rounds to zero prints no sign, so it is painted neither way: a day P&L of -0.4 is "0", not down.
+  const agrees = (node: ReactNode) => {
+    const { container, unmount } = render(<>{node}</>)
+    const text = container.textContent ?? ""
+    const painted = container.querySelector(".text-up") ? "up" : container.querySelector(".text-down") ? "down" : "neither"
+    unmount()
+    return { text, painted, printed: text.startsWith("+") ? "up" : /^[\u2212-]/.test(text) ? "down" : "neither" }
+  }
+
+  it("P&L and risk, in the default whole numbers and in a caller's two decimals", () => {
+    const twoDecimals = (value: number) => formatSigned(value, { decimals: 2 })
+    for (const columns of [positionsColumns<PositionRow>(), positionsColumns<PositionRow>({ pnl: twoDecimals, risk: twoDecimals })]) {
+      for (const key of ["dayPnl", "totalPnl", "risk"] as const) {
+        const column = columns.find((c) => c.key === key)
+        for (const value of [0.4, -0.4, 0.004, -0.004, 0.49, -0.49, 0.5, -0.5, 0, -0, 12_500, -62_500, null]) {
+          const row: PositionRow = { id: "x", instrument: "X", position: 1 }
+          row[key] = value
+          const { text, painted, printed } = agrees(column?.cell?.({ row, value, rowId: "X" }))
+          expect(painted, `${key} ${value} prints "${text}"`).toBe(printed)
+        }
+      }
+    }
+  })
+
+  it("the position, in contracts and in notional", () => {
+    const column = positionsColumns<PositionRow>().find((c) => c.key === "position")
+    for (const position of [0.4, -0.4, 0, -0, 120, -120, 400, -400, 25_000_000, -25_000_000]) {
+      for (const quantityUnit of ["contracts", "notional"] as const) {
+        const row: PositionRow = { id: "x", instrument: "X", position, quantityUnit }
+        const { text, painted, printed } = agrees(column?.cell?.({ row, value: position, rowId: "X" }))
+        expect(painted, `${position} ${quantityUnit} prints "${text}"`).toBe(printed)
+      }
+    }
   })
 })

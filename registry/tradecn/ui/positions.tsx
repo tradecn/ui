@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { useCallback, useMemo } from "react"
-import { directionClass, directionOf } from "@/registry/tradecn/hooks/use-flash"
+import { directionClass, printedDirection } from "@/registry/tradecn/hooks/use-flash"
 import { NULL_TOKEN, formatNotional, formatPrice, formatQuantity, formatSigned } from "@/registry/tradecn/lib/format"
 import type { RowId } from "@/registry/tradecn/lib/row-store"
 import { DataGrid, type ColumnDef, type DataGridProps } from "@/registry/tradecn/ui/data-grid"
@@ -51,13 +51,28 @@ export function withSign(value: number, text: string): string {
   return value > 0 && !/^[+\u2212-]/.test(text) ? `+${text}` : text
 }
 
-/** The position the way the desk says it, with its sign: `+5mm`, `−2.5mm`, or `+120` contracts. Zero is flat and carries no sign. */
+// A text without its signs and the invisible direction marks a right-to-left locale prints beside them (ar-EG's U+061C).
+const unsigned = (text: string) => text.replace(/[+\u2212\-\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+
+/**
+ * A figure's text with its sign through `withSign`, unless, sign aside, it prints the way its formatter prints zero:
+ * then it is that zero, so a value that rounds to zero carries no sign and its color says no direction either.
+ */
+function signedText<T>(format: (value: number, row: T) => string, value: number, row: T): string {
+  const text = format(value, row)
+  const zero = format(0, row)
+  return unsigned(text) === unsigned(zero) ? zero : withSign(value, text)
+}
+
+/** The position the way the desk says it, with its sign: `+5mm`, `−2.5mm`, or `+120` contracts. Zero, and a position that prints as zero, carries no sign. */
 export function formatPosition(row: PositionRow): string {
   const v = row.position
   if (!Number.isFinite(v)) return NULL_TOKEN
-  const sign = v > 0 ? "+" : ""
-  if (row.quantityUnit === "contracts") return sign + formatQuantity(v)
-  return sign + formatNotional(v, { unit: "mm" })
+  const print = (n: number) => (row.quantityUnit === "contracts" ? formatQuantity(n) : formatNotional(n, { unit: "mm" }))
+  const text = print(v)
+  const zero = print(0)
+  if (unsigned(text) === unsigned(zero)) return zero
+  return v > 0 ? `+${text}` : text
 }
 
 /** Long, short, or flat, as a word for the row and the `data-side` a stylesheet reads. */
@@ -72,8 +87,12 @@ export function positionsColumns<T extends PositionRow>(options: PositionsColumn
   const risk = options.risk ?? wholeSigned
   const px = (value: unknown, row: T) => (typeof value === "number" ? price(value, row) : NULL_TOKEN)
   // The sign is printed and the side is named, so the color is not the only thing saying which way.
-  const signed = (format: (value: number, row: T) => string) => (value: unknown, row: T) => (typeof value === "number" ? withSign(value, format(value, row)) : NULL_TOKEN)
-  const colored = (format: (value: number, row: T) => string) => ({ value, row }: { value: unknown; row: T }) => <span className={directionClass(typeof value === "number" ? directionOf(0, value) : "flat")}>{signed(format)(value, row)}</span>
+  const signed = (format: (value: number, row: T) => string) => (value: unknown, row: T) => (typeof value === "number" && Number.isFinite(value) ? signedText(format, value, row) : NULL_TOKEN)
+  // The color follows the sign the text prints, so a figure that rounds to zero is painted neither way.
+  const colored = (format: (value: number, row: T) => string) => ({ value, row }: { value: unknown; row: T }) => {
+    const text = signed(format)(value, row)
+    return <span className={directionClass(printedDirection(text))}>{text}</span>
+  }
   return [
     { key: "book", header: "Book", width: 84, sortable: true, flash: false, accessor: (r) => r.book ?? null },
     { key: "instrument", header: "Instrument", width: 140, frozen: "left", sortable: true, flash: false, accessor: (r) => r.instrument, cell: ({ row }) => <span className="font-semibold">{row.instrument}</span> },
@@ -85,11 +104,14 @@ export function positionsColumns<T extends PositionRow>(options: PositionsColumn
       sortable: true,
       accessor: (r) => r.position,
       format: (_, row) => formatPosition(row),
-      cell: ({ row }) => (
-        <span data-side={positionSide(row.position)} className={directionClass(directionOf(0, row.position))}>
-          {formatPosition(row)}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const text = formatPosition(row)
+        return (
+          <span data-side={positionSide(row.position)} className={directionClass(printedDirection(text))}>
+            {text}
+          </span>
+        )
+      },
     },
     { key: "average", header: "Average", width: 96, numeric: true, sortable: true, flash: false, accessor: (r) => r.average ?? null, format: px },
     { key: "mark", header: "Mark", width: 96, numeric: true, sortable: true, accessor: (r) => r.mark ?? null, format: px },
@@ -113,7 +135,7 @@ export function positionsTotals<T extends PositionRow>(options: PositionsColumnO
         any = true
       }
     }
-    return any && rows[0] ? withSign(total, format(total, rows[0])) : NULL_TOKEN
+    return any && rows[0] ? signedText(format, total, rows[0]) : NULL_TOKEN
   }
   return {
     instrument: (rows) => `${rows.length} ${rows.length === 1 ? "position" : "positions"}`,
