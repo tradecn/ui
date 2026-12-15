@@ -16,7 +16,7 @@
     "lock:builtins": "bun scripts/builtins-lock.ts",
     "lock:builtins:check": "bun scripts/builtins-lock.ts --check",
     "registry:validate": "shadcn registry validate ./registry.json",
-    "registry:build": "shadcn build -o public/r",
+    "registry:build": "rm -rf public/r && shadcn build -o public/r",
     "check": "bun run lint && bun run typecheck && bun run test && bun run validate && bun run tokens:check && bun run registry:validate && bun run registry:build"
   },
   "devDependencies": {

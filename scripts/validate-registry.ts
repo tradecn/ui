@@ -48,6 +48,11 @@ const TAILWIND_FONT = /(?<![\w-])(?:[\w-]+:)*font-(?:mono|sans|serif)(?![\w-])/
 const CSS_RESTYLE_SELECTORS = [/^\.dockview-theme-tradecn\b/, /^\.dv-[\w-]+/]
 const FORBIDDEN_JSX_ATTRS = new Set(["asChild", "render", "nativeButton"])
 const SOURCE_DIRS = ["ui", "hooks", "lib", "blocks"]
+// Built-ins whose parts need a provider above them in at least one base (rule 11): Radix tooltips throw without
+// TooltipProvider, Base UI's do not, so only the radix-nova consumer would catch a missing one at runtime.
+const PROVIDERS: Record<string, { parts: RegExp; provider: string }> = {
+  tooltip: { parts: /^Tooltip(Trigger|Content)?$/, provider: "TooltipProvider" },
+}
 
 const registry = readRegistry()
 const tokens = readTokens()
@@ -110,7 +115,7 @@ for (const item of registry.items) {
     }
     const [, name, range] = m
     depNames.set(name!, range!)
-    if (!(name! in depsAllow)) fail(id, `dependency "${name}" is not in registry/tradecn/deps.allow.json`)
+    if (!(name! in depsAllow)) fail(id, `dependency "${name}" is not in registry/tradecn/deps.allow.json; every entry there costs each consumer, so add one only with the reason in the item's docs`)
     else if (depsAllow[name!] !== range) fail(id, `dependency "${name}" must use range ${depsAllow[name!]} (allowlist), got ${range}`)
   }
   if (item.devDependencies?.length) fail(id, "devDependencies are not used by tradecn items")
@@ -118,7 +123,7 @@ for (const item of registry.items) {
   // registryDependencies: bare shadcn built-ins only, present in the lock
   for (const dep of item.registryDependencies ?? []) {
     if (/[/@:.]/.test(dep)) fail(id, `registryDependency "${dep}" must be a bare shadcn built-in name (tradecn items bundle their own files; a #ref is not inherited across dependencies)`)
-    else if (lock && !lock.items[dep]) fail(id, `registryDependency "${dep}" is not in builtins.lock.json; run \`just lock-builtins\``)
+    else if (lock && !lock.items[dep]) fail(id, `registryDependency "${dep}" is not in builtins.lock.json; run \`just lock-builtins\`, then \`bunx shadcn add ${dep}\` in playground/ so the playground and the tests can import it`)
   }
 
   // files: exist, live under registry/tradecn/<dir>, carry the type of their dir, primary file named after the item
@@ -159,9 +164,17 @@ for (const item of registry.items) {
   let exportsOfPrimary = new Set<string>()
   let usesCn = false
   const importedPackages = new Set<string>()
+  const builtinParts = new Map<string, Set<string>>()
+  const renderedProviders = new Set<string>()
   for (const { file, abs, source } of readItemSources(item)) {
     if (!source) continue
     const sf = project.addSourceFileAtPath(abs)
+    // A provider counts where the file renders it as JSX under the name it imported it by, an alias included.
+    const tags = new Set([...sf.getDescendantsOfKind(SyntaxKind.JsxOpeningElement), ...sf.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement)].map((el) => el.getTagNameNode().getText()))
+    for (const [builtin, { provider }] of Object.entries(PROVIDERS)) {
+      const imports = sf.getImportDeclarations().filter((d) => d.getModuleSpecifierValue() === `@/components/ui/${builtin}`).flatMap((d) => d.getNamedImports())
+      if (imports.some((n) => n.getName() === provider && tags.has(n.getAliasNode()?.getText() ?? provider))) renderedProviders.add(builtin)
+    }
     if (file.path === primary) exportsOfPrimary = new Set(sf.getExportedDeclarations().keys())
     if ((item.type === "registry:ui" || item.type === "registry:block") && file.path === primary && !source.includes(`data-slot="tradecn-${id}"`)) fail(id, `${file.path} must put data-slot="tradecn-${id}" on its root element`)
 
@@ -184,6 +197,7 @@ for (const item of registry.items) {
         fail(id, `${where}: only @/registry/tradecn/{ui,hooks,lib}/* is allowed`)
       } else if (/^@\/components\/ui\/[\w-]+$/.test(spec)) {
         const name = spec.slice("@/components/ui/".length)
+        for (const n of names) builtinParts.set(name, (builtinParts.get(name) ?? new Set()).add(n))
         if (!item.registryDependencies?.includes(name)) fail(id, `${where}: "${name}" must be in registryDependencies`)
         if (lock?.items[name]) {
           for (const style of LOCKED_STYLES) {
@@ -219,6 +233,10 @@ for (const item of registry.items) {
       }
     })
     if (sf.getDescendantsOfKind(SyntaxKind.JsxElement).length + sf.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement).length > 0 && file.type === "registry:lib") fail(id, `${file.path} is registry:lib and must not contain JSX`)
+  }
+  for (const [builtin, { parts, provider }] of Object.entries(PROVIDERS)) {
+    const used = [...(builtinParts.get(builtin) ?? [])].filter((n) => parts.test(n))
+    if (used.length && !renderedProviders.has(builtin)) fail(id, `uses ${used.join(", ")} from @/components/ui/${builtin} but renders no <${provider}>; Radix throws without one, so wrap the item in it, without configuration props (contract rule 11)`)
   }
   for (const [name] of depNames) {
     if (name === "cn" ? !usesCn : !importedPackages.has(name)) fail(id, `dependency "${name}" is declared but never imported`)

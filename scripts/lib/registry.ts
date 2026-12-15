@@ -1,5 +1,6 @@
 // Shared readers for the registry scripts. Bun runtime, no dependencies.
 import { readFileSync, existsSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 
 // `dirname`, not Bun's `dir`: the tests import this under Node, and Bun has both.
@@ -240,4 +241,22 @@ export function readItemSources(item: RegistryItem): { file: RegistryFile; abs: 
     const abs = path.join(ROOT, file.path)
     return { file, abs, source: existsSync(abs) ? readFileSync(abs, "utf8") : "" }
   })
+}
+
+/**
+ * Why a results folder named `name` would misfile a run on a CPU reporting `model`, or null when it fits. On Apple silicon
+ * the folder starts with the chip: "Apple M2 Max" files under `m2-max` or `m2-max-<detail>`, never `m2` or `m2-pro`.
+ * Elsewhere (CI, other CPUs) any name stands.
+ */
+export function machineMismatch(model: string, name: string): string | null {
+  const match = /^Apple (M\d+(?: (?:Pro|Max|Ultra))?)$/.exec(model.trim())
+  if (!match) return null
+  const slug = match[1]!.toLowerCase().replace(/ /g, "-")
+  const chip = /^(m\d+(?:-(?:pro|max|ultra))?)(?:-.+)?$/.exec(name)?.[1]
+  return chip === slug ? null : `--machine ${name} names another machine: this is an ${model.trim()}, so its results go under ${slug} (or ${slug}-<detail>)`
+}
+
+/** `machineMismatch` for the CPU this runs on. */
+export function checkMachine(name: string): string | null {
+  return machineMismatch(os.cpus()[0]?.model ?? "", name)
 }

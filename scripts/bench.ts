@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { chromium } from "@playwright/test"
-import { ROOT, readJson } from "./lib/registry"
+import { ROOT, checkMachine, readJson } from "./lib/registry"
 
 interface BenchInvariants {
   focusedHeld: boolean
@@ -69,6 +69,11 @@ const opt = (name: string): string | undefined => {
   return i >= 0 ? args[i + 1] : undefined
 }
 const machine = opt("machine")
+const wrongMachine = machine ? checkMachine(machine) : null
+if (wrongMachine) {
+  console.error(wrongMachine)
+  process.exit(1)
+}
 const scenario = opt("scenario") === "arrivals" ? "arrivals" : opt("scenario") === "chart" ? "chart" : "updates"
 const params = {
   scenario,
