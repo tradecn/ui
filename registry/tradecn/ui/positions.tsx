@@ -51,13 +51,22 @@ export function withSign(value: number, text: string): string {
   return value > 0 && !/^[+\u2212-]/.test(text) ? `+${text}` : text
 }
 
-/** The position the way the desk says it, with its sign: `+5mm`, `−2.5mm`, or `+120` contracts. Zero is flat and carries no sign. */
+/**
+ * A figure's text with its sign through `withSign`, unless it prints the way its formatter prints zero: a value that
+ * rounds to zero carries no sign, so its color says no direction either.
+ */
+function signedText<T>(format: (value: number, row: T) => string, value: number, row: T): string {
+  const text = format(value, row)
+  return text === format(0, row) ? text : withSign(value, text)
+}
+
+/** The position the way the desk says it, with its sign: `+5mm`, `−2.5mm`, or `+120` contracts. Zero, and a position that prints as zero, carries no sign. */
 export function formatPosition(row: PositionRow): string {
   const v = row.position
   if (!Number.isFinite(v)) return NULL_TOKEN
-  const sign = v > 0 ? "+" : ""
-  if (row.quantityUnit === "contracts") return sign + formatQuantity(v)
-  return sign + formatNotional(v, { unit: "mm" })
+  const print = (n: number) => (row.quantityUnit === "contracts" ? formatQuantity(n) : formatNotional(n, { unit: "mm" }))
+  const text = print(v)
+  return v > 0 && text !== print(0) ? `+${text}` : text
 }
 
 /** Long, short, or flat, as a word for the row and the `data-side` a stylesheet reads. */
@@ -72,7 +81,7 @@ export function positionsColumns<T extends PositionRow>(options: PositionsColumn
   const risk = options.risk ?? wholeSigned
   const px = (value: unknown, row: T) => (typeof value === "number" ? price(value, row) : NULL_TOKEN)
   // The sign is printed and the side is named, so the color is not the only thing saying which way.
-  const signed = (format: (value: number, row: T) => string) => (value: unknown, row: T) => (typeof value === "number" ? withSign(value, format(value, row)) : NULL_TOKEN)
+  const signed = (format: (value: number, row: T) => string) => (value: unknown, row: T) => (typeof value === "number" && Number.isFinite(value) ? signedText(format, value, row) : NULL_TOKEN)
   // The color follows the sign the text prints, so a figure that rounds to zero is painted neither way.
   const colored = (format: (value: number, row: T) => string) => ({ value, row }: { value: unknown; row: T }) => {
     const text = signed(format)(value, row)
@@ -120,7 +129,7 @@ export function positionsTotals<T extends PositionRow>(options: PositionsColumnO
         any = true
       }
     }
-    return any && rows[0] ? withSign(total, format(total, rows[0])) : NULL_TOKEN
+    return any && rows[0] ? signedText(format, total, rows[0]) : NULL_TOKEN
   }
   return {
     instrument: (rows) => `${rows.length} ${rows.length === 1 ? "position" : "positions"}`,

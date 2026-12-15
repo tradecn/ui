@@ -64,7 +64,9 @@ export function directionOf(prev: unknown, next: unknown, compare: Compare = com
  * flat, where its raw sign would paint it up (contract rule 15).
  */
 export function printedDirection(text: string): Direction {
-  const sign = text.trimStart()[0]
+  // Past whitespace and the invisible direction marks a right-to-left locale prints ahead of its sign (ar-EG starts
+  // with U+061C, he-IL with U+200E).
+  const sign = text.replace(/^[\s\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]+/, "")[0]
   return sign === "+" ? "up" : sign === "\u2212" || sign === "-" ? "down" : "flat"
 }
 

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ContextMenuItem } from "@/components/ui/context-menu"
 import type { ColumnDef } from "@/registry/tradecn/ui/data-grid"
-import { formatSigned } from "@/registry/tradecn/lib/format"
+import { NULL_TOKEN, formatSigned } from "@/registry/tradecn/lib/format"
 import { createRowStore } from "@/registry/tradecn/lib/row-store"
 import { Positions, formatPosition, positionSide, positionsColumns, positionsTotals, withSign, type PositionRow } from "@/registry/tradecn/ui/positions"
 
@@ -189,6 +189,32 @@ describe("Positions", () => {
 })
 
 describe("signed cells paint the sign their text prints", () => {
+  const shown = (key: "dayPnl" | "totalPnl" | "risk" | "position", row: PositionRow, options = {}) => {
+    const column = positionsColumns<PositionRow>(options).find((c) => c.key === key)
+    const { container, unmount } = render(<>{column?.cell?.({ row, value: column.accessor(row), rowId: "x" })}</>)
+    const result = { text: container.textContent, up: container.querySelector(".text-up") !== null, down: container.querySelector(".text-down") !== null }
+    unmount()
+    return result
+  }
+  const base: PositionRow = { id: "x", instrument: "X", position: 1 }
+
+  it("prints a figure that rounds to zero without a sign, and a non-finite one as the null token, painting neither", () => {
+    expect(shown("dayPnl", { ...base, dayPnl: 0.4 })).toEqual({ text: "0", up: false, down: false })
+    expect(shown("totalPnl", { ...base, totalPnl: -0.4 })).toEqual({ text: "0", up: false, down: false })
+    expect(shown("risk", { ...base, risk: Infinity })).toEqual({ text: NULL_TOKEN, up: false, down: false })
+    expect(shown("dayPnl", { ...base, dayPnl: 0.5 })).toEqual({ text: "+1", up: true, down: false })
+    expect(shown("position", { ...base, position: 0.4, quantityUnit: "contracts" })).toEqual({ text: "0", up: false, down: false })
+    expect(shown("position", { ...base, position: 400 })).toEqual({ text: "0mm", up: false, down: false })
+    expect(positionsTotals().dayPnl?.([{ ...base, dayPnl: 0.3 }, { ...base, dayPnl: 0.1 }])).toBe("0")
+  })
+
+  it("paints a right-to-left locale's figures by the sign they print", () => {
+    const options = { pnl: (value: number) => formatSigned(value, { locale: "ar-EG" }) }
+    expect(shown("dayPnl", { ...base, dayPnl: -1.5 }, options)).toMatchObject({ up: false, down: true })
+    expect(shown("dayPnl", { ...base, dayPnl: 1.5 }, options)).toMatchObject({ up: true, down: false })
+    expect(shown("dayPnl", { ...base, dayPnl: 0.004 }, options)).toMatchObject({ up: false, down: false })
+  })
+
   // A figure that rounds to zero prints no sign, so it is painted neither way: a day P&L of -0.4 is "0", not down.
   const agrees = (node: ReactNode) => {
     const { container, unmount } = render(<>{node}</>)

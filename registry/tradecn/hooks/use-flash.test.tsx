@@ -175,4 +175,11 @@ describe("printedDirection", () => {
     expect(printedDirection("\u2013")).toBe("flat")
     expect(printedDirection("")).toBe("flat")
   })
+
+  it("reads past the direction marks a right-to-left locale prints ahead of the sign", () => {
+    expect(printedDirection("\u061C\u2212\u0661\u066B\u0665\u0660")).toBe("down")
+    expect(printedDirection("\u061C+\u0661\u066B\u0665\u0660")).toBe("up")
+    expect(printedDirection("\u200E\u22121.50")).toBe("down")
+    expect(printedDirection("\u200F0.00")).toBe("flat")
+  })
 })
