@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { Node, Project, type SourceFile } from "ts-morph"
 import { describe, expect, it } from "vitest"
-import { ROOT, readRegistry } from "./lib/registry"
+import { ROOT, TYPOGRAPHY_TOKEN, readRegistry } from "./lib/registry"
 
 // Every item takes its place in the rig as it lands: a test beside its primary file, a playground scene, and,
 // for anything but a theme, a smoke scene that the consumer matrix mounts in all three styles, with the color
@@ -69,7 +69,7 @@ describe("every item has its place in the rig", () => {
     const declared = new Set<string>()
     for (const item of registry.items) {
       if (item.type === "registry:theme") continue
-      for (const scope of [item.cssVars?.light, item.cssVars?.dark]) for (const token of Object.keys(scope ?? {})) if (!token.startsWith("tradecn-")) declared.add(token)
+      for (const scope of [item.cssVars?.light, item.cssVars?.dark]) for (const token of Object.keys(scope ?? {})) if (!TYPOGRAPHY_TOKEN.test(token) && token !== "radius") declared.add(token)
     }
     expect([...listed].sort(), "fixtures/smoke/scenes/index.tsx `tokens` must name every color token in an item's cssVars, and only those").toEqual([...declared].sort())
   })
